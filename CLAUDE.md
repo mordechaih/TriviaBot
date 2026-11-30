@@ -7,7 +7,7 @@ Weekly bar-trivia host tool for one host. A Bun server on the host's laptop deal
 - Bun only: `Bun.serve` routes, `bun:sqlite`, `bun test`. No framework, no bundler, no client build step.
 - `bun run check` is the finish line for any change: typecheck, Prettier, and all tests (CI runs the same on every push). `bun run format` fixes formatting.
 - `bun run dev` (port 3000, your real bank), `bun run bar` (game night: keeps the Mac awake), `bun run seed`.
-- `bun run stock` and `bun run jarchive` (without `--dry-run`) call the Claude API and cost money: never run them without the user's OK.
+- `bun run stock` and `bun run jarchive` (without `--dry-run`) call the Claude API and cost money: never run them without the user's OK. To stock the bank, use the `write-questions` skill instead: you write the questions and `bun run add` loads them.
 
 ## Seeing a change
 
@@ -24,7 +24,7 @@ Weekly bar-trivia host tool for one host. A Bun server on the host's laptop deal
 - `src/views.ts`: all HTML, server-rendered through the escaping `html` tag in `src/html.ts`. Never build markup by string concatenation.
 - `test/`: game dealing (`games.test.ts`), the room screen never leaking an unrevealed answer (`presenter.test.ts`, runs the real server), and the J! Archive parser. `fixtures.ts` stocks a test bank.
 - `public/app.js`: progressive enhancement only. Every page must still work without it (forms post, cards list in order).
-- `scripts/`: seed import, demo database, Claude stocking, and the J! Archive theme importer (`jarchive-parse.ts` is its tested parser). `seed/` holds the import data (`themes.json` is the starter themes).
+- `scripts/`: seed import, demo database, `add.ts` (loads a JSON file of questions; `drafts.ts` holds each format's rules and checks), Claude stocking, and the J! Archive theme importer (`jarchive-parse.ts` is its tested parser). `seed/` holds the import data (`themes.json` is the starter themes).
 
 ## Design
 

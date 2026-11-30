@@ -46,6 +46,7 @@ It fetches the games, then Claude renames each usable category plainly ("POTENT 
 | `bun run check` | Typecheck, formatting and tests (what CI runs) |
 | `bun run demo` | Build `data/demo.db` with a playable game, leaving your bank alone |
 | `bun run seed` | Import `seed/` into the database (safe to re-run) |
+| `bun run add [file.json] [--dry-run]` | Add hand-written questions from a JSON file (pending in Review); with no file, show stock levels. The `write-questions` skill has Claude Code write them, no API key needed |
 | `bun run stock <format> [count] [--difficulty 1-3] [--topic <topic>]` | Ask Claude for new questions; they arrive pending in Review |
 | `bun run jarchive <game_id ...> \| --season <n> [--limit <n>] [--dry-run]` | Turn J! Archive categories into themes (pending in Review) |
 

@@ -10,7 +10,8 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { parseArgs } from "node:util";
-import { FORMATS, FORMAT_LABELS, TOPICS, insertQuestion, openDb, type Format, type NewQuestion } from "../src/db.ts";
+import { FORMAT_LABELS, TOPICS, insertQuestion, openDb, type Format } from "../src/db.ts";
+import { FORMAT_BRIEFS, STOCKABLE, toNewQuestion, validateDraft, type Draft, type StockFormat } from "./drafts.ts";
 
 const MODEL = "claude-opus-5-5";
 
@@ -23,7 +24,6 @@ const count = Number(positionals[1] ?? 10);
 const difficulty = values.difficulty ? Number(values.difficulty) : undefined;
 const topic = values.topic;
 
-const STOCKABLE = FORMATS.filter((f): f is StockFormat => f !== "feud");
 if (!STOCKABLE.includes(format) || !(count > 0 && count <= 25)) {
   console.error(`Usage: bun run stock <${STOCKABLE.join("|")}> [1-25] [--difficulty 1|2|3] [--topic <topic>]`);
   process.exit(1);
@@ -32,46 +32,6 @@ if (topic && !(TOPICS as readonly string[]).includes(topic)) {
   console.error(`Topic must be one of: ${TOPICS.join(", ")}`);
   process.exit(1);
 }
-
-/** Family Feud is left out: it needs real survey data. */
-type StockFormat = Exclude<Format, "feud">;
-
-/** What each format needs, in the host's terms. */
-const FORMAT_BRIEFS: Record<StockFormat, string> = {
-  standard: `Classic pub trivia: one direct question ending in "?", with a short answer.
-Difficulty: 1 = most tables get it; 2 = one or two people per table know it; 3 = only a few tables get it (good for the Final round).
-"entertainment" means movies, music and TV from the 1980s on (books can be older).`,
-  over_under: `The prompt names a quantity, e.g. "The number of people living on the International Space Station when fully staffed".
-Set "line" close to the real number (within about 10-20%) so the table genuinely argues. "answer" is the real number, digits only.
-Good subjects are relatable: ages of very famous people (give the date in the notes), sports, everyday science, superlatives like the heaviest pumpkin.
-Avoid numbers most people know cold (piano keys, days in a year) and numbers nobody can estimate (grains of sand).`,
-  list: `One question whose answer is a list of 5-10 items, 1 point per item.
-Use WELL-KNOWN groups (the more items, the better known it must be), ranked top-N lists with a clear date and source, or "put these celebrities in age order".
-"items" holds every accepted item; "answer" is the items joined with "; ".`,
-  true_false: `A statement the table must call true or false. Aim for surprising, debatable facts.
-"answer" is exactly "True" or "False". Mix them roughly half and half. Put the explanation in "notes".`,
-  name_that_tune: `The host plays a song and the table names the title AND artist.
-"prompt" is a short note for the host describing the song (year, genre, why it's fun); "answer" is "Title by Artist".
-Mostly earworms whose titles people don't know, or one-hit wonders (e.g. "My Sharona"), plus some easier gimmes.`,
-  multiple_choice: `"Who Wants to Be a Millionaire" style: a hard question with exactly 4 "options", one of which is exactly the "answer".
-About a quarter of the time, make the wrong options obviously wrong, so a hard question can be solved by elimination.`,
-  who_am_i: `Describe a famous or notable person in the first person ("I'm a comedian whose first Netflix special..."). The answer is their name.
-Medium difficulty: known by name and face, not the first ten people anyone would guess.`,
-  size_matters: `"Which is taller: X or Y?" about two famous landmarks or buildings of similar height. Put both heights in "notes".`,
-  name_the_brand: `Name two products; the table names the brand. "prompt" is just the two products, e.g. "Aventador and Huracán"; "answer" is "Lamborghini".`,
-  name_the_team: `Name a US city or university; the table names its team. Use only one "league" per batch (NFL, NBA, MLB, NHL or College); no minor leagues.`,
-};
-
-type Draft = Required<Pick<NewQuestion, "prompt" | "answer">> & {
-  notes?: string;
-  topic?: string;
-  difficulty?: number;
-  source_url?: string;
-  line?: number;
-  items?: string[];
-  options?: string[];
-  league?: string;
-};
 
 function questionSchema(f: Format): Record<string, unknown> {
   const str = { type: "string" };
@@ -90,40 +50,6 @@ function questionSchema(f: Format): Record<string, unknown> {
   if (f === "multiple_choice") properties.options = { type: "array", items: str };
   if (f === "name_the_team") properties.league = { type: "string", enum: ["NFL", "NBA", "MLB", "NHL", "College"] };
   return { type: "object", additionalProperties: false, required: Object.keys(properties), properties };
-}
-
-/** The model streams tool input without server-side validation, so check every draft here. */
-function validate(d: Draft): string | null {
-  if (!d.prompt?.trim() || !d.answer?.trim()) return "missing prompt or answer";
-  if (format === "standard") {
-    if (![1, 2, 3].includes(d.difficulty!)) return "bad difficulty";
-    if (!(TOPICS as readonly string[]).includes(d.topic!)) return "bad topic";
-  }
-  if (format === "over_under" && (typeof d.line !== "number" || Number.isNaN(Number(d.answer)))) return "bad line or answer";
-  if (format === "list" && !(d.items?.length! >= 3)) return "too few items";
-  if (format === "multiple_choice" && (d.options?.length !== 4 || !d.options.includes(d.answer))) return "answer not among 4 options";
-  if (format === "true_false" && !["True", "False"].includes(d.answer)) return "answer must be True or False";
-  if (format === "name_the_team" && !d.league) return "missing league";
-  return null;
-}
-
-function toNewQuestion(d: Draft): NewQuestion {
-  return {
-    format,
-    prompt: d.prompt,
-    answer: d.answer,
-    notes: d.notes?.trim() || null,
-    topic: (d.topic as NewQuestion["topic"]) ?? null,
-    difficulty: d.difficulty ?? null,
-    source: "claude",
-    source_url: d.source_url?.trim() || null,
-    data: {
-      ...(d.line !== undefined && { line: d.line }),
-      ...(d.items && { items: d.items }),
-      ...(d.options && { options: d.options }),
-      ...(d.league && { league: d.league }),
-    },
-  };
 }
 
 const db = openDb();
@@ -226,12 +152,12 @@ if (!drafts) throw new Error("Claude never submitted any questions.");
 
 let added = 0;
 for (const d of drafts) {
-  const problem = validate(d);
+  const problem = validateDraft(format, d);
   if (problem) {
     console.warn(`\nSkipped (${problem}): ${d.prompt}`);
     continue;
   }
-  if (insertQuestion(db, toNewQuestion(d))) added++;
+  if (insertQuestion(db, toNewQuestion(format, d, "claude"))) added++;
 }
 
 console.log(`\n\nAdded ${added} of ${drafts.length} questions to the review queue.`);

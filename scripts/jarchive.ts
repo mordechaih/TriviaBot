@@ -20,7 +20,7 @@ const POLITE_DELAY_MS = 2000;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { season: { type: "string" }, limit: { type: "string" }, "dry-run": { type: "boolean" } },
+  options: { season: { type: "string" }, limit: { type: "string" }, "dry-run": { type: "boolean" }, help: { type: "boolean", short: "h" } },
 });
 const dryRun = values["dry-run"] ?? false;
 
@@ -37,7 +37,7 @@ async function gameIds(): Promise<number[]> {
     return ids.slice(0, Number(values.limit ?? 3));
   }
   const ids = positionals.map(Number).filter((n) => Number.isInteger(n) && n > 0);
-  if (!ids.length) {
+  if (!ids.length || values.help) {
     console.error("Usage: bun run jarchive <game_id> [...] | --season <n> [--limit <n>]  [--dry-run]");
     process.exit(1);
   }

@@ -13,6 +13,7 @@
     "jarchive": "bun scripts/jarchive.ts",
     "check": "tsc --noEmit && prettier --check . && bun test",
     "demo": "bun scripts/demo.ts",
+    "add": "bun scripts/add.ts",
     "format": "prettier --write ."
   },
   "dependencies": {
